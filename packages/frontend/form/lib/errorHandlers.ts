@@ -47,7 +47,9 @@ export function genericErrorHandler<TFormData extends FormData>(
         // instead of being dropped.
         const formErrors: string[] = [];
         for (const key in e) {
-          const messages = [(e as Record<string, string[] | string>)[key]].flat();
+          const messages = [
+            (e as Record<string, string[] | string>)[key],
+          ].flat();
           if (props.formApi.getFieldMeta(key as DeepKeys<TFormData>)) {
             props.formApi.setFieldMeta(key as DeepKeys<TFormData>, (m) => ({
               ...m,

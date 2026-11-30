@@ -1,3 +1,7 @@
+## 0.12.2
+
+This was a version bump only for grit-compounds to align it with other projects, there were no code changes.
+
 ## 0.12.1
 
 ### 🩹 Fixes

@@ -1,3 +1,10 @@
+## 0.12.2
+
+### 🩹 Fixes
+
+- data table columns sourced from an entity attribute fail instead of building SQL when the attribute does not exist on the entity
+- bulk creation of data sheets and their columns ignores attributes other than the editable ones
+
 ## 0.12.1
 
 ### 🩹 Fixes
