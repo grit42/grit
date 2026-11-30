@@ -16,6 +16,8 @@
  * @grit42/assays. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect, useState } from "react";
+import { useToolbar } from "@grit42/core";
 import {
   Link,
   Navigate,
@@ -45,6 +47,7 @@ import { classnames } from "@grit42/client-library/utils";
 import AssayModelEditorContextProvider, {
   useAssayModelEditorContext,
 } from "./AssayModelEditorContext";
+import ExportAssayModelsDialog from "../transfer/ExportAssayModelsDialog";
 
 const TABS = [
   {
@@ -66,8 +69,22 @@ const TABS = [
 
 const AssayModelTabs = ({ assayModel }: { assayModel: AssayModelData }) => {
   const navigate = useNavigate();
+  const registerToolbarActions = useToolbar();
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const { dangerousEditMode, setDangerousEditMode } =
     useAssayModelEditorContext();
+
+  useEffect(() => {
+    return registerToolbarActions({
+      exportItems: [
+        {
+          id: "EXPORT_ASSAY_MODEL",
+          text: "Export this assay model...",
+          onClick: () => setIsExportDialogOpen(true),
+        },
+      ],
+    });
+  }, [registerToolbarActions]);
 
   const match = useMatch(
     "/assays/assay-models/settings/assay-models/:assay_model_id/:tab/*",
@@ -112,6 +129,12 @@ const AssayModelTabs = ({ assayModel }: { assayModel: AssayModelData }) => {
         />
       )}
       <Outlet />
+      {isExportDialogOpen && (
+        <ExportAssayModelsDialog
+          initialAssayModelIds={[Number(assayModel.id)]}
+          onClose={() => setIsExportDialogOpen(false)}
+        />
+      )}
     </div>
   );
 };
