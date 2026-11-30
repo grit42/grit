@@ -45,6 +45,12 @@ Grit::Assays::Engine.routes.draw do
     post :update_metadata
     post :publish
     post :draft
+    collection do
+      get :export_options
+      get :export
+      post :import_preview
+      post :import
+    end
   end
   resources :assay_types
 end

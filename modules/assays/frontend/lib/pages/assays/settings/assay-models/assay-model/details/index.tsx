@@ -5,6 +5,7 @@ import {
   Spinner,
   useConfirm,
 } from "@grit42/client-library/components";
+import ExportAssayModelsDialog from "../../transfer/ExportAssayModelsDialog";
 import {
   AssayModelData,
   useAssayModel,
@@ -163,6 +164,7 @@ const AssayModelActions = ({
   assayModel: Partial<AssayModelData>;
 }) => {
   const confirm = useConfirm();
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const { canEdit, dangerousEditMode, setDangerousEditMode, published } =
     useAssayModelEditorContext();
   const navigate = useNavigate();
@@ -261,6 +263,19 @@ const AssayModelActions = ({
               Publish
             </Button>
           }
+        />
+      )}
+      <AssayModelAction
+        title="Export this Assay Model"
+        description="Download this Assay Model's definition (type, metadata, data sheets, vocabularies) and related experiment metadata templates as a JSON file, which can be imported into another Grit installation. You can adjust what is included before downloading."
+        action={
+          <Button onClick={() => setIsExportDialogOpen(true)}>Export</Button>
+        }
+      />
+      {isExportDialogOpen && (
+        <ExportAssayModelsDialog
+          initialAssayModelIds={[Number(assayModel.id)]}
+          onClose={() => setIsExportDialogOpen(false)}
         />
       )}
       {canEdit && published && (

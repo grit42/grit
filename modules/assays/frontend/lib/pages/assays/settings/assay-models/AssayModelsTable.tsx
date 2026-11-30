@@ -17,17 +17,23 @@
  */
 
 import { Table, useSetupTableState } from "@grit42/table";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToolbar } from "@grit42/core";
 import Circle1NewIcon from "@grit42/client-library/icons/Circle1New";
 import { useNavigate } from "react-router-dom";
-import { Button, ErrorPage, Spinner } from "@grit42/client-library/components";
+import {
+  Button,
+  Dropdown,
+  ErrorPage,
+  Spinner,
+} from "@grit42/client-library/components";
 import { useTableColumns } from "@grit42/core/utils";
 import {
   useAssayModelColumns,
   useInfiniteAssayModels,
 } from "../../../../queries/assay_models";
 import { CenteredColumnLayout } from "@grit42/client-library/layouts";
+import ExportAssayModelsDialog from "./transfer/ExportAssayModelsDialog";
 
 const DEFAULT_COLUMN_SIZES = {
   name: 200,
@@ -49,6 +55,8 @@ const AssayModelsTable = () => {
   const tableColumns = useTableColumns(assayModelColumns);
 
   const navigateToNew = useCallback(() => navigate("new"), [navigate]);
+  const navigateToImport = useCallback(() => navigate("import"), [navigate]);
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
   useEffect(() => {
     return registerToolbarActions({
@@ -60,8 +68,23 @@ const AssayModelsTable = () => {
           onClick: navigateToNew,
         },
       ],
+      importItems: [
+        {
+          id: "IMPORT_ASSAY_MODELS",
+          text: "Import assay models",
+          onClick: navigateToImport,
+        },
+      ],
+      import: { requiredPermissions: ["admin:assays"] },
+      exportItems: [
+        {
+          id: "EXPORT_ASSAY_MODELS",
+          text: "Export assay models...",
+          onClick: () => setIsExportDialogOpen(true),
+        },
+      ],
     });
-  }, [registerToolbarActions, navigateToNew]);
+  }, [registerToolbarActions, navigateToNew, navigateToImport]);
 
   const tableState = useSetupTableState(
     "admin-assay_models-list",
@@ -88,9 +111,23 @@ const AssayModelsTable = () => {
         header="Assay models"
         tableState={tableState}
         headerActions={
-          <Button color="secondary" onClick={navigateToNew}>
-            New
-          </Button>
+          <>
+            <Dropdown
+              menuItems={[
+                { id: "IMPORT", text: "Import", onClick: navigateToImport },
+                {
+                  id: "EXPORT",
+                  text: "Export...",
+                  onClick: () => setIsExportDialogOpen(true),
+                },
+              ]}
+            >
+              <Button>Import / Export</Button>
+            </Dropdown>
+            <Button color="secondary" onClick={navigateToNew}>
+              New
+            </Button>
+          </>
         }
         fitContent
         data={flatData}
@@ -103,6 +140,9 @@ const AssayModelsTable = () => {
           totalRows: data?.pages[0]?.total,
         }}
       />
+      {isExportDialogOpen && (
+        <ExportAssayModelsDialog onClose={() => setIsExportDialogOpen(false)} />
+      )}
     </CenteredColumnLayout>
   );
 };
