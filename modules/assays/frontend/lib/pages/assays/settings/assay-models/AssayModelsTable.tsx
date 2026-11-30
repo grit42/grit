@@ -68,8 +68,23 @@ const AssayModelsTable = () => {
           onClick: navigateToNew,
         },
       ],
+      importItems: [
+        {
+          id: "IMPORT_ASSAY_MODELS",
+          text: "Import assay models",
+          onClick: navigateToImport,
+        },
+      ],
+      import: { requiredPermissions: ["admin:assays"] },
+      exportItems: [
+        {
+          id: "EXPORT_ASSAY_MODELS",
+          text: "Export assay models...",
+          onClick: () => setIsExportDialogOpen(true),
+        },
+      ],
     });
-  }, [registerToolbarActions, navigateToNew]);
+  }, [registerToolbarActions, navigateToNew, navigateToImport]);
 
   const tableState = useSetupTableState(
     "admin-assay_models-list",
