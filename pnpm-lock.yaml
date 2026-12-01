@@ -862,6 +862,9 @@ importers:
       '@eslint/js':
         specifier: 'catalog:'
         version: 9.39.4
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.1
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.19

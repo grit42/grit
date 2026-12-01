@@ -27,5 +27,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["lib", "src", "test/fixtures", "vite-env.d.ts"]
+  "include": ["lib", "src", "playwright", "test/fixtures", "vite-env.d.ts"]
 }
