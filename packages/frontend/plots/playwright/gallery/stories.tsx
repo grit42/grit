@@ -23,7 +23,7 @@ export const Figure = ({
   const { included } = summarise(found, found.plot);
   return (
     <ThemeProvider colorScheme={theme}>
-      <div style={{ width, height }}>
+      <div data-testid="figure" style={{ width, height }}>
         <Plot
           def={found.plot}
           data={included}
