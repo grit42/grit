@@ -7,8 +7,8 @@ setup("activate admin user", async ({ page }) => {
   await page.getByPlaceholder("password").fill("testtest");
   await page.getByText("Please let me in").click();
 
-  // Wait for either: redirect to vocabularies (user is activated) OR "is inactive" message (user needs activation)
-  const inactiveMessage = page.getByText("is inactive");
+  // Login reports an inactive account as an invalid login
+  const inactiveMessage = page.getByText("Invalid login or password");
   const vocabulariesUrl = "http://localhost:3001/app/core/vocabularies";
 
   // Use Promise.race to detect which scenario we're in
