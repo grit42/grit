@@ -55,6 +55,8 @@ export default defineConfig<GalleryOptions>({
     themes.map((theme) => ({
       name: `${browser}-${theme}`,
       use: { ...device, theme },
+      // Geometry doesn't depend on the theme.
+      testIgnore: theme === "light" ? /layout\.spec\.ts/ : undefined,
     })),
   ),
   webServer: [
