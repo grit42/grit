@@ -15,16 +15,12 @@ import {
   PlotDataSummaryPanel,
   PlotSettingsPanel,
   Section,
-  collectValid,
-  countsRows,
-  toFiniteNumber,
   type NoticeLevel,
   type PlotDefinition,
   type PlotNotice,
-  type SourceDatum,
-  type Validator,
 } from "@grit42/plots";
-import { DATASETS, type Dataset, type DatasetGuide } from "./datasets";
+import { DATASETS, type DatasetGuide } from "./datasets";
+import { summarise } from "./summarise";
 
 const DATASET_OPTIONS = DATASETS.map(({ id, label }) => ({
   value: id,
@@ -41,33 +37,6 @@ const SAMPLE_NOTICES: Record<NoticeLevel, PlotNotice> = {
     items: ["R-07", "R-12", "R-19"],
   },
   note: { kind: "info", reason: "values as recorded, not normalised" },
-};
-
-const present = (value: unknown) =>
-  value !== null && value !== undefined && value !== "";
-
-// As a host would: its rules decide the rows, the plot reports the rest.
-const summarise = (dataset: Dataset, plot: PlotDefinition) => {
-  const label = (key: string) =>
-    dataset.properties.find((p) => p.name === key)?.display_name ?? key;
-  const validators: Validator<SourceDatum>[] = [
-    {
-      valid: (row) => present(row[plot.x.key]),
-      reason: `${label(plot.x.key)} missing`,
-    },
-  ];
-  if (!countsRows(plot)) {
-    validators.push({
-      valid: (row) => toFiniteNumber(row[plot.y.key]) !== null,
-      reason: `${label(plot.y.key)} missing or not a number`,
-    });
-  }
-  const group = plot.groupBy?.[0];
-  const groupOf = group ? (row: SourceDatum) => String(row[group]) : undefined;
-  return collectValid(dataset.data, validators, {
-    getGroup: groupOf,
-    getCategory: groupOf,
-  });
 };
 
 const Guide = ({ what, markLabel, mark }: DatasetGuide) => (

@@ -7,6 +7,36 @@
           "target": "build"
         }
       ]
+    },
+    "test:plots": {
+      "command": "playwright test",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": [
+        {
+          "dependencies": true,
+          "target": "build"
+        }
+      ]
+    },
+    "test:plots:update": {
+      "command": "playwright test --update-snapshots=changed",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": [
+        {
+          "dependencies": true,
+          "target": "build"
+        }
+      ]
+    },
+    "test:plots:report": {
+      "command": "playwright show-report",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }

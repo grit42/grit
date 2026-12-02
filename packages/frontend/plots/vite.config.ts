@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import dts from "vite-plugin-dts";
 import { extname, relative, resolve } from "path";
@@ -49,6 +50,9 @@ export default defineConfig(({ mode }) => ({
     alias: {
       "@grit42/plots": resolve(__dirname, "./lib"),
     },
+  },
+  test: {
+    exclude: [...configDefaults.exclude, "test/playwright/**"],
   },
   server: {
     strictPort: true,
