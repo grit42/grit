@@ -31,6 +31,12 @@
           "target": "build"
         }
       ]
+    },
+    "test:plots:report": {
+      "command": "playwright show-report",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }
