@@ -19,6 +19,7 @@
 
 import type { CSSProperties } from "react";
 import type { Config, Data, Frame, Layout, PlotMouseEvent } from "plotly.js";
+import type { HiddenLabels } from "./crowdedTicks";
 
 export interface Figure {
   data: Data[];
@@ -38,4 +39,6 @@ export interface PlotParams {
     graphDiv: Readonly<HTMLElement>,
   ) => void;
   onPurge?: (figure: Readonly<Figure>, graphDiv: Readonly<HTMLElement>) => void;
+  /** After each draw: the axes whose labels had no room. */
+  onTicksFitted?: (hidden: HiddenLabels[]) => void;
 }

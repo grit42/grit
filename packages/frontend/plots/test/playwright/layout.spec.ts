@@ -9,9 +9,7 @@ const SIZES = [
 ];
 
 /** Known collisions, to fix in their own PR; the mark goes with the fix. */
-const KNOWN: Record<string, string> = {
-  awkward: "log ticks 2–7×10¹ collide; 30 site labels touch at 480 px",
-};
+const KNOWN: Record<string, string> = {};
 
 interface Point {
   x: number;
@@ -57,7 +55,8 @@ const measure = (): Text[] =>
 
 /** What is wrong with the figure's layout, in words. */
 const problems = (texts: Text[]) => {
-  const SLACK = 0.5;
+  // As the plots library: bands overlapping under a px still read as apart.
+  const SLACK = 1;
   const frame = document.querySelector("[data-testid=figure]")!;
   const bounds = frame.getBoundingClientRect();
   const found: string[] = [];
@@ -143,3 +142,24 @@ for (const { id } of DATASETS) {
     });
   }
 }
+
+test("category labels with no room are hidden and noted", async ({
+  mount,
+  page,
+  theme,
+}) => {
+  const story = await mount<typeof Figure>("plots/Figure", {
+    dataset: "awkward",
+    theme,
+    width: 300,
+    height: 360,
+  });
+  await expect(story.locator(".main-svg").first()).toBeVisible();
+  await settled(page);
+  await expect(story.locator("g.xtick > text")).toHaveCount(0);
+  await story.getByRole("button", { name: /notices/ }).click();
+  const note = story
+    .getByRole("row")
+    .filter({ hasText: "x labels hidden: no room" });
+  await expect(note).toContainText("30");
+});

@@ -19,6 +19,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Config, Layout, LayoutAxis, PlotMouseEvent } from "plotly.js";
 import type { PlotParams } from "./types";
+import type { HiddenLabels } from "./crowdedTicks";
 import PlotBase from ".";
 import { ColorMap, ColorPreset, useColorMap } from "../colors";
 import type { Annotations } from "plotly.js";
@@ -150,6 +151,15 @@ const ThemedPlot = ({
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [annotating, setAnnotating] = useState(false);
   const [pending, setPending] = useState<AnnotationPoint | null>(null);
+  const [hiddenLabels, setHiddenLabels] = useState<HiddenLabels[]>([]);
+  // Called after every draw; a new array only when the axes changed.
+  const ticksFitted = useCallback(
+    (hidden: HiddenLabels[]) =>
+      setHiddenLabels((was) =>
+        JSON.stringify(was) === JSON.stringify(hidden) ? was : hidden,
+      ),
+    [],
+  );
   const canAnnotate = typeof onAnnotationsChange === "function";
   const canDownload = graphDiv !== null;
   const toggleNote = useCallback(() => setAnnotating((was) => !was), []);
@@ -221,6 +231,11 @@ const ThemedPlot = ({
           },
         ]
       : []),
+    ...hiddenLabels.map(({ axis, count }) => ({
+      kind: "info" as const,
+      count,
+      reason: `${axis} labels hidden: no room`,
+    })),
   ];
   const refusals = shownNotices.filter((n) => noticeLevel(n) === "cannot");
   if (refusals.length) {
@@ -314,6 +329,7 @@ const ThemedPlot = ({
         setGraphDiv(null);
         onPurge?.(figure, div);
       }}
+      onTicksFitted={ticksFitted}
       style={{
         width: "100%",
         height: "100%",
