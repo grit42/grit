@@ -16,6 +16,7 @@
  * @grit42/plots. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { Data, Layout, Margin } from "plotly.js";
 import type { PlotExportFormat, PlotExportOptions } from "../types";
 
 export const EXPORT_FORMATS: { label: string; value: PlotExportFormat }[] = [
@@ -77,10 +78,139 @@ export const buildDownloadRequest = ({
   ...(scale !== undefined && isRasterFormat(format) ? { scale } : {}),
 });
 
+interface LegendTrace {
+  name?: string;
+  showlegend?: boolean;
+  visible?: boolean | "legendonly";
+}
+
+/** Plotly's legend: its full height, and the plot height it may take. */
+interface LegendSize {
+  _height?: number;
+  _maxHeight?: number;
+}
+
+interface Drawn {
+  data?: Data[];
+  layout?: Partial<Layout>;
+  _fullLayout?: {
+    width: number;
+    height: number;
+    showlegend?: boolean;
+    legend?: LegendSize;
+  };
+}
+
+/** The screen hides a legend that has entries, as when a host draws one. */
+export const hidesLegend = (graphDiv: HTMLElement | null) => {
+  const { data = [], layout } = (graphDiv ?? {}) as Drawn;
+  return (
+    layout?.showlegend === false &&
+    (data as LegendTrace[]).some(
+      (trace) =>
+        trace.showlegend !== false &&
+        trace.visible !== false &&
+        trace.name !== undefined,
+    )
+  );
+};
+
+/** A copy of the figure with its legend, beside the plot. */
+export const withLegendShown = (
+  data: Data[],
+  layout: Partial<Layout>,
+): { data: Data[]; layout: Partial<Layout> } => ({
+  data: structuredClone(data),
+  layout: {
+    ...structuredClone(layout),
+    showlegend: true,
+    // Fixed margins leave no room; the plot narrows to fit the legend.
+    margin: { ...layout.margin, autoexpand: true } as Partial<Margin>,
+  },
+});
+
+/** A figure tall enough that its legend needn't scroll and lose entries. */
+export const heightForLegend = (height: number, legend?: LegendSize) => {
+  const over = (legend?._height ?? 0) - (legend?._maxHeight ?? Infinity);
+  return over > 0 ? Math.ceil(height + over) : height;
+};
+
+type Plotly = (typeof import("plotly.js-cartesian-dist-min"))["default"];
+type Figure = ReturnType<typeof withLegendShown>;
+
+/** Tries before giving up; each grows the figure by what overflowed. */
+const FIT_TRIES = 3;
+
+/** Draws a copy off screen until its legend fits. */
+const fittedHeight = async (
+  Plotly: Plotly,
+  figure: Figure,
+  width: number,
+  height: number,
+) => {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position: fixed; left: -100000px; top: 0";
+  document.body.append(probe);
+  try {
+    let fitted = height;
+    for (let tries = 0; tries < FIT_TRIES; tries++) {
+      const { data, layout } = structuredClone(figure);
+      await Plotly.newPlot(probe, data, { ...layout, width, height: fitted });
+      // The legend may take a share of the added height, not all of it.
+      const drawn = probe as unknown as Drawn;
+      const next = heightForLegend(fitted, drawn._fullLayout?.legend);
+      if (next === fitted) break;
+      fitted = next;
+    }
+    return fitted;
+  } finally {
+    Plotly.purge(probe);
+    probe.remove();
+  }
+};
+
+/**
+ * Saves the figure, as tall as its legend needs: a legend that scrolls on
+ * screen would lose the entries below the fold.
+ */
 export const downloadPlot = async (
   graphDiv: HTMLElement,
   request: ReturnType<typeof buildDownloadRequest>,
+  { legend = false }: { legend?: boolean } = {},
 ): Promise<void> => {
   const { default: Plotly } = await import("plotly.js-cartesian-dist-min");
-  await Plotly.downloadImage(graphDiv, request);
+  const { data, layout, _fullLayout: drawn } = graphDiv as Drawn;
+  if (!data || !layout || !drawn) {
+    await Plotly.downloadImage(graphDiv, request);
+    return;
+  }
+  const { width } = drawn;
+
+  if (legend) {
+    // A figure, not the graph, so the screen keeps its own legend.
+    const figure = withLegendShown(data, layout);
+    const height = await fittedHeight(Plotly, figure, width, drawn.height);
+    await Plotly.downloadImage(figure as unknown as HTMLElement, {
+      ...request,
+      width,
+      height,
+    });
+    return;
+  }
+
+  // The graph itself, unless its legend scrolls; then a taller copy's size.
+  const scrolls =
+    drawn.showlegend === true &&
+    heightForLegend(drawn.height, drawn.legend) > drawn.height;
+  if (!scrolls) {
+    await Plotly.downloadImage(graphDiv, request);
+    return;
+  }
+  const height = await fittedHeight(
+    Plotly,
+    { data, layout },
+    width,
+    drawn.height,
+  );
+  await Plotly.downloadImage(graphDiv, { ...request, width, height });
 };
