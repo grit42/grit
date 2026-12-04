@@ -5,9 +5,12 @@ import {
   DEFAULT_EXPORT_SCALE,
   EXPORT_FORMATS,
   EXPORT_SCALES,
+  heightForLegend,
+  hidesLegend,
   isRasterFormat,
   sanitiseFilename,
   suggestedFilename,
+  withLegendShown,
 } from "../lib/PlotBase/download";
 import type { PlotExportFormat } from "../lib/types";
 
@@ -115,5 +118,46 @@ describe("the offered formats", () => {
     expect(
       EXPORT_FORMATS.filter((f) => isRasterFormat(f.value)).map((f) => f.value),
     ).toEqual(["png", "jpeg", "webp"]);
+  });
+});
+
+describe("a legend the screen hides", () => {
+  const graph = (showlegend: boolean | undefined, data: object[]) =>
+    ({ layout: { showlegend }, data }) as unknown as HTMLElement;
+  const named = [{ name: "HC01" }];
+
+  test("is offered when the host hides one with entries", () => {
+    expect(hidesLegend(graph(false, named))).toBe(true);
+    expect(hidesLegend(graph(true, named))).toBe(false);
+    expect(hidesLegend(graph(undefined, named))).toBe(false);
+    expect(hidesLegend(graph(false, [{ name: "a", showlegend: false }]))).toBe(
+      false,
+    );
+    expect(hidesLegend(null)).toBe(false);
+  });
+
+  test("is drawn in a copy, with room made beside the plot", () => {
+    const data = [{ name: "HC01", visible: "legendonly" as const }];
+    const layout = {
+      showlegend: false,
+      margin: { t: 48, r: 24, autoexpand: false },
+    };
+    const figure = withLegendShown(data, layout);
+    expect(figure.layout.showlegend).toBe(true);
+    expect(figure.layout.margin).toEqual({ t: 48, r: 24, autoexpand: true });
+    expect(figure.data).toEqual(data);
+    expect(figure.data[0]).not.toBe(data[0]);
+    expect(layout.showlegend).toBe(false);
+  });
+});
+
+describe("heightForLegend", () => {
+  test("grows the figure by what its legend overflows", () => {
+    expect(heightForLegend(321, { _height: 377, _maxHeight: 217 })).toBe(481);
+  });
+
+  test("keeps the height where the legend fits or isn't measured", () => {
+    expect(heightForLegend(600, { _height: 377, _maxHeight: 496 })).toBe(600);
+    expect(heightForLegend(321, undefined)).toBe(321);
   });
 });

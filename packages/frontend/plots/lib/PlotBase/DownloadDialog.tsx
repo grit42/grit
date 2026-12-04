@@ -25,6 +25,7 @@ import {
   downloadPlot,
   EXPORT_FORMATS,
   EXPORT_SCALES,
+  hidesLegend,
   isRasterFormat,
   suggestedFilename,
 } from "./download";
@@ -53,6 +54,9 @@ const DownloadForm = ({
   const [scale, setScale] = useState<number>(
     options?.scale ?? DEFAULT_EXPORT_SCALE,
   );
+  // Offered where the screen's legend is drawn by the host, outside the plot.
+  const legendOffered = hidesLegend(graphDiv);
+  const [legend, setLegend] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +68,7 @@ const DownloadForm = ({
       await downloadPlot(
         graphDiv,
         buildDownloadRequest({ format, filename, scale }),
+        { legend: legendOffered && legend },
       );
       onClose();
     } catch (e) {
@@ -113,6 +118,16 @@ const DownloadForm = ({
               </label>
             ))}
           </fieldset>
+        )}
+        {legendOffered && (
+          <label className={styles.format}>
+            <input
+              type="checkbox"
+              checked={legend}
+              onChange={(e) => setLegend(e.target.checked)}
+            />
+            Include the legend
+          </label>
         )}
         {error && <span className={styles.error}>{error}</span>}
       </div>
