@@ -41,4 +41,6 @@ export interface PlotParams {
   onPurge?: (figure: Readonly<Figure>, graphDiv: Readonly<HTMLElement>) => void;
   /** After each draw: the axes whose labels had no room. */
   onTicksFitted?: (hidden: HiddenLabels[]) => void;
+  /** Panels in the grid grit composed, which the drawn figure may reshape. */
+  facets?: number;
 }

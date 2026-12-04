@@ -95,12 +95,23 @@ const quadsOf = (labels: SVGTextElement[]): Point[][] =>
 interface DrawnAxis {
   _id: string;
   type?: string;
+  /** The ticks Plotly drew; a category's `x` is its index. */
+  _vals?: { x: number; text?: string }[];
+  _categories?: string[];
 }
 
 interface InputAxis {
   tickvals?: unknown;
   ticktext?: unknown;
   showticklabels?: unknown;
+  ticklabelstandoff?: unknown;
+  tickmode?: unknown;
+  dtick?: unknown;
+  title?: { standoff?: unknown };
+}
+
+interface KeptAxis extends Omit<InputAxis, "title"> {
+  titleStandoff?: unknown;
 }
 
 type Relayout = (gd: HTMLElement, update: Record<string, unknown>) => unknown;
@@ -108,10 +119,12 @@ type Relayout = (gd: HTMLElement, update: Record<string, unknown>) => unknown;
 export interface HiddenLabels {
   axis: "x" | "y";
   count: number;
+  /** Cut short rather than hidden. */
+  shortened?: true;
 }
 
 /** The figure's own labels, kept before a fit first changes them. */
-const originals = new WeakMap<InputAxis, InputAxis>();
+const originals = new WeakMap<InputAxis, KeptAxis>();
 
 const axesOf = (gd: HTMLElement) => {
   const full =
@@ -146,19 +159,56 @@ export const restoreTicks = async (gd: HTMLElement, relayout: Relayout) => {
       originals.set(input, {
         ticktext: input.ticktext,
         showticklabels: input.showticklabels,
+        ticklabelstandoff: input.ticklabelstandoff,
+        dtick: input.dtick,
+        tickmode: input.tickmode,
+        tickvals: input.tickvals,
+        titleStandoff: input.title?.standoff,
       });
       continue;
     }
-    if (!same(input.ticktext, kept.ticktext))
-      update[`${name}.ticktext`] = kept.ticktext ?? null;
-    if (!same(input.showticklabels, kept.showticklabels))
-      update[`${name}.showticklabels`] = kept.showticklabels ?? null;
+    if (!same(input.title?.standoff, kept.titleStandoff))
+      update[`${name}.title.standoff`] = kept.titleStandoff ?? null;
+    for (const key of [
+      "ticktext",
+      "showticklabels",
+      "ticklabelstandoff",
+      "dtick",
+      "tickmode",
+      "tickvals",
+    ] as const) {
+      if (!same(input[key], kept[key]))
+        update[`${name}.${key}`] = kept[key] ?? null;
+    }
   }
   if (Object.keys(update).length) await relayout(gd, update);
 };
 
 /** Each change moves the other axes; check them all again, this often. */
 const MAX_PASSES = 4;
+
+/** The next step of 1, 2 or 5 times a power of ten. */
+export const coarserStep = (step: number): number => {
+  const decade = 10 ** Math.floor(Math.log10(step) + 1e-9);
+  const next = [2, 5, 10].find((times) => times * decade > step * (1 + 1e-9));
+  return next! * decade;
+};
+
+/** A category label may take this share of the figure across its axis. */
+const LABEL_SHARE = 1 / 3;
+
+/** The text in `keep` characters, the last an ellipsis. */
+export const shortened = (text: string, keep: number): string =>
+  text.length <= keep
+    ? text
+    : `${text.slice(0, Math.max(keep - 1, 1)).trimEnd()}\u2026`;
+
+/** The characters that fit in `limit` px, from the label's drawn length. */
+export const keptLength = (
+  length: number,
+  extent: number,
+  limit: number,
+): number => Math.max(2, Math.floor((length * limit) / extent));
 
 /** A scale's label reads as its own value; a category's needn't, as "2018". */
 const readsAs = (text: unknown, value: unknown) =>
@@ -213,6 +263,14 @@ export const thinCrowdedTicks = async (
           hidden[along].add(label.textContent!.trim());
         await relayout(gd, { [`${name}.showticklabels`]: false });
         changed = true;
+      } else if (
+        drawn.type === "linear" &&
+        input.tickmode === "linear" &&
+        typeof input.dtick === "number"
+      ) {
+        // A fixed step, as counts take, labels every tick however short.
+        await relayout(gd, { [`${name}.dtick`]: coarserStep(input.dtick) });
+        changed = true;
       }
     }
     if (!changed) break;
@@ -220,4 +278,110 @@ export const thinCrowdedTicks = async (
   return (["x", "y"] as const)
     .filter((axis) => hidden[axis].size > 0)
     .map((axis) => ({ axis, count: hidden[axis].size }));
+};
+
+/** How far y labels reach down past the top of x labels they meet, in px. */
+export const cornerReach = (xLabels: Point[][], yLabels: Point[][]): number => {
+  let reach = 0;
+  for (const x of xLabels) {
+    for (const y of yLabels) {
+      if (!quadsOverlap(x, y)) continue;
+      const bottom = Math.max(...y.map((point) => point.y));
+      const top = Math.min(...x.map((point) => point.y));
+      reach = Math.max(reach, bottom - top);
+    }
+  }
+  return reach;
+};
+
+interface PlotAxis extends DrawnAxis {
+  _name: string;
+  side?: string;
+}
+
+interface DrawnPlots {
+  _plots?: Record<string, { xaxis: PlotAxis; yaxis: PlotAxis }>;
+}
+
+/** The lowest y label and the first x label can meet at a panel's corner. */
+export const clearCorners = async (gd: HTMLElement, relayout: Relayout) => {
+  const plots =
+    (gd as unknown as { _fullLayout?: DrawnPlots })._fullLayout?._plots ?? {};
+  const input =
+    (gd as unknown as { layout?: Record<string, InputAxis> }).layout ?? {};
+  const update: Record<string, number> = {};
+  for (const { xaxis, yaxis } of Object.values(plots)) {
+    if (xaxis.side === "top") continue;
+    const reach = cornerReach(
+      quadsOf(labelsOf(gd, xaxis._id)),
+      quadsOf(labelsOf(gd, yaxis._id)),
+    );
+    if (reach <= 0) continue;
+    const key = `${xaxis._name}.ticklabelstandoff`;
+    const now = Number(input[xaxis._name]?.ticklabelstandoff ?? 0);
+    update[key] = Math.max(update[key] ?? 0, now + Math.ceil(reach) + SLACK);
+  }
+  if (Object.keys(update).length) await relayout(gd, update);
+};
+
+/** Category labels longer than a third of the figure end in an ellipsis. */
+export const shortenLongLabels = async (
+  gd: HTMLElement,
+  relayout: Relayout,
+): Promise<HiddenLabels[]> => {
+  const figure =
+    (gd as unknown as { _fullLayout?: { width?: number; height?: number } })
+      ._fullLayout ?? {};
+  const kept = new Map<string, Map<string, number>>();
+  const counts = { x: new Set<string>(), y: new Set<string>() };
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    let changed = false;
+    for (const { name, along, drawn, input } of axesOf(gd)) {
+      const own = originals.get(input) ?? input;
+      if (!namesCategories(drawn, own.tickvals, own.ticktext)) continue;
+      const limit =
+        ((along === "x" ? figure.height : figure.width) ?? 0) * LABEL_SHARE;
+      const keep = kept.get(name) ?? new Map<string, number>();
+      const originalOf = new Map(
+        [...keep].map(([text, length]) => [shortened(text, length), text]),
+      );
+      let over = false;
+      for (const label of labelsOf(gd, drawn._id)) {
+        // Its length, not its extent: a later turn mustn't make it too long.
+        const extent = label.getBBox().width;
+        if (!limit || extent <= limit) continue;
+        const shown = label.textContent!.trim();
+        const text = originalOf.get(shown) ?? shown;
+        keep.set(text, keptLength(shown.length, extent, limit));
+        counts[along].add(text);
+        over = true;
+      }
+      if (!over) continue;
+      kept.set(name, keep);
+      const cut = (text: unknown) =>
+        typeof text === "string" && keep.has(text)
+          ? shortened(text, keep.get(text)!)
+          : text;
+      if (Array.isArray(own.ticktext)) {
+        await relayout(gd, { [`${name}.ticktext`]: own.ticktext.map(cut) });
+      } else {
+        // Plotly's own category ticks, which may skip some when crowded.
+        const tickvals = Array.isArray(input.tickvals)
+          ? input.tickvals
+          : (drawn._vals ?? [])
+              .map(({ x }) => drawn._categories?.[Math.round(x)])
+              .filter((value) => value !== undefined);
+        await relayout(gd, {
+          [`${name}.tickmode`]: "array",
+          [`${name}.tickvals`]: tickvals,
+          [`${name}.ticktext`]: tickvals.map(cut),
+        });
+      }
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return (["x", "y"] as const)
+    .filter((axis) => counts[axis].size > 0)
+    .map((axis) => ({ axis, count: counts[axis].size, shortened: true }));
 };

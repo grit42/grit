@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   sharedTickAngles,
   tickLabelGaps,
+  titleStandoffs,
   type Box,
   type Panel,
   type PanelAxis,
@@ -98,6 +99,44 @@ describe("sharedTickAngles", () => {
         panel(1, 0),
       ]).y,
     ).toBe(-30);
+  });
+});
+
+describe("titleStandoffs", () => {
+  // Panels end at y = 250; the second's title sits under its own labels.
+  const slanted = { labels: [box(150, 255, 200, 60)] };
+  const titled = (row: number, column: number, x: object, title: Box) => ({
+    ...panel(row, column, { x }),
+    xTitle: title,
+  });
+
+  test("a label reaching the next title drops the row's titles", () => {
+    const first = titled(0, 0, slanted, box(120, 320, 60, 14));
+    const second = titled(
+      0,
+      1,
+      { labels: [box(290, 255, 40, 20)] },
+      box(330, 280, 60, 14),
+    );
+    const standoffs = titleStandoffs([first, second]);
+    expect(standoffs.get(first)).toBe(6);
+    expect(standoffs.get(second)).toBe(46);
+  });
+
+  test("leaves titles no label reaches", () => {
+    const first = titled(
+      0,
+      0,
+      { labels: [box(60, 255, 40, 20)] },
+      box(120, 280, 60, 14),
+    );
+    const second = titled(
+      0,
+      1,
+      { labels: [box(290, 255, 40, 20)] },
+      box(330, 280, 60, 14),
+    );
+    expect(titleStandoffs([first, second]).size).toBe(0);
   });
 });
 

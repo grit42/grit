@@ -41,6 +41,8 @@ export interface Panel {
   box: Box;
   x: PanelAxis;
   y: PanelAxis;
+  /** The x axis title, where the panel has one. */
+  xTitle?: Box;
 }
 
 /** Plotly's first turn past flat, when it finds labels overlapping. */
@@ -121,6 +123,38 @@ const extremes = (boxes: Box[]) =>
       bottom: -Infinity,
     },
   );
+
+/** Between a row's deepest x label and the x titles under it, in px. */
+const TITLE_GAP = 6;
+
+const meet = (a: Box, b: Box) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * A slanted label can run on under the next panel, into its x title. The
+ * titles in that row then drop below the row's deepest label, by panel.
+ */
+export const titleStandoffs = (
+  panels: readonly Panel[],
+): Map<Panel, number> => {
+  const standoffs = new Map<Panel, number>();
+  for (const row of new Set(panels.map((panel) => panel.row))) {
+    const inRow = panels.filter((panel) => panel.row === row);
+    const labels = inRow.flatMap((panel) => panel.x.labels);
+    const titled = inRow.filter((panel) => panel.xTitle);
+    if (!titled.some((panel) => labels.some((l) => meet(l, panel.xTitle!))))
+      continue;
+    const deepest = Math.max(...labels.map((label) => label.bottom));
+    for (const panel of titled) {
+      const own = Math.max(
+        panel.box.bottom,
+        ...panel.x.labels.map((label) => label.bottom),
+      );
+      standoffs.set(panel, deepest - own + TITLE_GAP);
+    }
+  }
+  return standoffs;
+};
 
 export const tickLabelGaps = (
   panels: readonly Panel[],
@@ -246,6 +280,9 @@ const measure = (gd: HTMLElement) => {
         },
         x: axisOf(gd, xaxis),
         y: axisOf(gd, yaxis),
+        xTitle: boxesOf(gd, `.infolayer text.${xaxis._id}title`).find(
+          (title) => title.right > title.left,
+        ),
         xName: `xaxis${xaxis._id.slice(1)}`,
         yName: `yaxis${yaxis._id.slice(1)}`,
       });
@@ -282,4 +319,13 @@ export const fitTickLabels = async (
   if (gaps.ygap !== undefined) spaced["grid.ygap"] = gaps.ygap;
   if (gaps.xgap !== undefined) spaced["grid.xgap"] = gaps.xgap;
   if (Object.keys(spaced).length) await relayout(gd, spaced);
+
+  const spacedPanels = measure(gd);
+  if (!spacedPanels) return;
+  const lowered: Record<string, number> = {};
+  for (const [panel, standoff] of titleStandoffs(spacedPanels)) {
+    const { xName } = panel as (typeof spacedPanels)[number];
+    lowered[`${xName}.title.standoff`] = Math.round(standoff);
+  }
+  if (Object.keys(lowered).length) await relayout(gd, lowered);
 };

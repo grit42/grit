@@ -110,6 +110,8 @@ const PlotFigure = <T extends PlotDefinition>({
           : undefined
       }
       data={built.traces}
+      // A type that lays out its own grid keeps it as it is.
+      facets={built.layout?.grid ? undefined : built.facets}
       title={def.title}
       export={def.export}
       axes={composeAxes({
