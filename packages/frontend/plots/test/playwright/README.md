@@ -5,8 +5,10 @@ and WebKit, in the dark and light themes. No backend is needed.
 
 - `screenshots.spec.ts`: each dataset against a committed PNG, in all
   browsers and both themes.
-- `layout.spec.ts`: tick labels don't overlap and text stays inside the
-  figure, at two sizes, in all browsers (dark only).
+- `layout.spec.ts`: no two texts overlap, no text is cut off or leaves the
+  figure, plot areas keep 60 px, legends don't scroll or cover a plot, and
+  nothing scrolls. Two sizes, plus the settings panel, in all browsers
+  (dark only).
 - `interactions.spec.ts`: hover label, download, notes, settings and the
   notices chip, in all browsers (dark only).
 
@@ -30,7 +32,7 @@ pnpm exec playwright show-report
 a workspace that contains grit, run the Nx targets from that workspace's
 root.
 
-The full run is 117 tests in about 50 s, of which about 10 s starts the
+The full run is 144 tests in about a minute, of which about 10 s starts the
 browsers.
 
 ## Browsers
