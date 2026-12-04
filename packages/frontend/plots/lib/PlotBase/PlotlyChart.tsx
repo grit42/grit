@@ -23,10 +23,22 @@ import type { Data, PlotlyHTMLElement } from "plotly.js";
 import type { Figure, PlotParams } from "./types";
 import { fitTickLabels } from "./fitTickLabels";
 import { legendFollowers } from "./legendEntries";
+import {
+  restoreTicks,
+  thinCrowdedTicks,
+  type HiddenLabels,
+} from "./crowdedTicks";
 
 const figureOf = (graphDiv: HTMLElement): Figure => {
   const div = graphDiv as PlotlyHTMLElement & Partial<Figure>;
   return { data: div.data ?? [], layout: div.layout ?? {}, frames: null };
+};
+
+/** Lays the tick labels out again for the size the figure has now. */
+const fitTicks = async (graphDiv: HTMLElement): Promise<HiddenLabels[]> => {
+  await restoreTicks(graphDiv, Plotly.relayout);
+  await fitTickLabels(graphDiv, Plotly.relayout);
+  return thinCrowdedTicks(graphDiv, Plotly.relayout);
 };
 
 const PlotlyChart = ({
@@ -38,15 +50,16 @@ const PlotlyChart = ({
   onClick,
   onInitialized,
   onPurge,
+  onTicksFitted,
 }: PlotParams) => {
   const ref = useRef<HTMLDivElement>(null);
   // Plotly.react is async; calls run in order so an older render cannot land last.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const mounted = useRef(false);
   const initialised = useRef(false);
-  const handlers = useRef({ onClick, onInitialized, onPurge });
+  const handlers = useRef({ onClick, onInitialized, onPurge, onTicksFitted });
   useLayoutEffect(() => {
-    handlers.current = { onClick, onInitialized, onPurge };
+    handlers.current = { onClick, onInitialized, onPurge, onTicksFitted };
   });
 
   useEffect(() => {
@@ -56,7 +69,7 @@ const PlotlyChart = ({
       .then(async () => {
         if (!mounted.current) return;
         const graphDiv = await Plotly.react(div, data, layout, config);
-        await fitTickLabels(graphDiv, Plotly.relayout);
+        handlers.current.onTicksFitted?.(await fitTicks(graphDiv));
         if (initialised.current || !mounted.current) return;
         initialised.current = true;
         graphDiv.on("plotly_click", (event) =>
@@ -66,11 +79,10 @@ const PlotlyChart = ({
         graphDiv.on("plotly_relayout", (event) => {
           if (!("autosize" in event)) return;
           queue.current = queue.current
-            .then(() =>
-              mounted.current
-                ? fitTickLabels(graphDiv, Plotly.relayout)
-                : undefined,
-            )
+            .then(async () => {
+              if (!mounted.current) return;
+              handlers.current.onTicksFitted?.(await fitTicks(graphDiv));
+            })
             .catch((error: unknown) => console.error(error));
         });
         graphDiv.on("plotly_restyle", ([update]) => {
