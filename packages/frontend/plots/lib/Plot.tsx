@@ -4,6 +4,7 @@ import BarPlot from "./BarPlot";
 import ScatterPlot from "./ScatterPlot";
 import TimeSeriesPlot from "./TimeSeriesPlot";
 import type { PlotNotice } from "./notices";
+import type { PlotParams } from "./PlotBase/types";
 import { PlotDefinition, SourceData, SourceDataProperties } from "./types";
 
 interface PlotProps {
@@ -14,6 +15,7 @@ interface PlotProps {
   notices?: PlotNotice[];
   onChange?: (def: PlotDefinition) => void;
   annotationAuthor?: string;
+  onClick?: PlotParams["onClick"];
 }
 
 const Plot = ({ def, onChange, ...rest }: PlotProps) => {

@@ -28,6 +28,7 @@ import type {
   SourceDataProperties,
 } from "../types";
 import { useResolvedAxisLabels } from "../utils";
+import type { PlotParams } from "./types";
 
 export interface PlotBuild {
   facets: number;
@@ -54,6 +55,7 @@ export interface PlotFigureProps<T extends PlotDefinition> {
   notices?: PlotNotice[];
   onChange?: (def: T) => void;
   annotationAuthor?: string;
+  onClick?: PlotParams["onClick"];
 }
 
 const PlotFigure = <T extends PlotDefinition>({
@@ -63,6 +65,7 @@ const PlotFigure = <T extends PlotDefinition>({
   notices: hostNotices,
   onChange,
   annotationAuthor,
+  onClick,
   build,
   scaleAxes,
   readsDisplay = false,
@@ -102,6 +105,7 @@ const PlotFigure = <T extends PlotDefinition>({
   return (
     <ThemedPlot
       notices={notices}
+      onClick={onClick}
       annotations={def.annotations}
       annotationAuthor={annotationAuthor}
       onAnnotationsChange={
