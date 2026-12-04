@@ -43,6 +43,7 @@ export interface ControlStats {
 
 export interface ControlLineSpec {
   key: "mean" | "median" | "lol" | "uol" | "lcl" | "ucl" | "lwl" | "uwl";
+  limit: ControlLimit;
   name: string;
   y: number;
   line: { dash: Dash; width: number; color: string };
@@ -88,27 +89,74 @@ const CONTROL_LINE_WIDTH = 2.5;
 
 type LineColor = "meanLine" | "oLine" | "wLine" | "clLine";
 
-const CONTROL_LINES: [ControlLineSpec["key"], string, LineColor, Dash][] = [
-  ["mean", "Mean", "meanLine", "solid"],
-  ["median", "Median", "meanLine", "dot"],
-  ["lol", "LoL -1σ", "oLine", "dot"],
-  ["uol", "UoL +1σ", "oLine", "dot"],
-  ["lwl", "LWL -2σ", "wLine", "dashdot"],
-  ["uwl", "UWL +2σ", "wLine", "dashdot"],
-  ["lcl", "LCL -3σ", "clLine", "dash"],
-  ["ucl", "UCL +3σ", "clLine", "dash"],
-];
+interface Limit {
+  label: string;
+  color: LineColor;
+  dash: Dash;
+  lines: [ControlLineSpec["key"], string][];
+}
+
+const LIMITS: Record<ControlLimit, Limit> = {
+  mean: {
+    label: "Mean",
+    color: "meanLine",
+    dash: "solid",
+    lines: [["mean", "Mean"]],
+  },
+  median: {
+    label: "Median",
+    color: "meanLine",
+    dash: "dot",
+    lines: [["median", "Median"]],
+  },
+  sd1: {
+    label: "Mean ±1 SD",
+    color: "oLine",
+    dash: "dot",
+    lines: [
+      ["lol", "LoL -1σ"],
+      ["uol", "UoL +1σ"],
+    ],
+  },
+  sd2: {
+    label: "Mean ±2 SD",
+    color: "wLine",
+    dash: "dashdot",
+    lines: [
+      ["lwl", "LWL -2σ"],
+      ["uwl", "UWL +2σ"],
+    ],
+  },
+  sd3: {
+    label: "Mean ±3 SD",
+    color: "clLine",
+    dash: "dash",
+    lines: [
+      ["lcl", "LCL -3σ"],
+      ["ucl", "UCL +3σ"],
+    ],
+  },
+};
+
+export const CONTROL_LIMITS = Object.keys(LIMITS) as readonly ControlLimit[];
+
+export const limitLabel = (limit: ControlLimit) => LIMITS[limit].label;
 
 export const controlLineSpecs = (
   stats: ControlStats,
   colorMap: ColorMap,
+  limits: readonly ControlLimit[],
 ): ControlLineSpec[] =>
-  CONTROL_LINES.map(([key, name, color, dash]) => ({
-    key,
-    name,
-    y: stats[key],
-    line: { color: colorMap[color], width: CONTROL_LINE_WIDTH, dash },
-  }));
+  CONTROL_LIMITS.filter((limit) => limits.includes(limit)).flatMap((limit) => {
+    const { color, dash, lines } = LIMITS[limit];
+    return lines.map(([key, name]) => ({
+      key,
+      limit,
+      name,
+      y: stats[key],
+      line: { color: colorMap[color], width: CONTROL_LINE_WIDTH, dash },
+    }));
+  });
 
 export const controlLineTraces = ({
   specs,
@@ -137,7 +185,11 @@ export const controlLineTraces = ({
     (_, i) => start + (i * (end - start)) / (CONTROL_LINE_HOVER_POINTS - 1),
   );
 
+  // One legend entry per limit, as the settings name it; a ± pair is one.
+  const listed = new Set<ControlLimit>();
   return specs.flatMap((s) => {
+    const { limit } = s;
+    const entry = { name: limitLabel(limit), legendgroup: `limit ${limit}` };
     const line: Partial<ScatterData> = {
       type: "scatter",
       mode: "lines",
@@ -145,11 +197,12 @@ export const controlLineTraces = ({
       y: isV ? [start, end] : [s.y, s.y],
       xaxis,
       yaxis,
-      name: s.name,
-      showlegend,
+      ...entry,
+      showlegend: showlegend && !listed.has(limit),
       line: s.line,
       hoverinfo: "skip",
     };
+    listed.add(limit);
     const hoverTrace: Partial<ScatterData> = {
       type: "scatter",
       mode: "markers",
@@ -157,6 +210,7 @@ export const controlLineTraces = ({
       y: isV ? along : along.map(() => s.y),
       xaxis,
       yaxis,
+      ...entry,
       showlegend: false,
       marker: { size: 5, opacity: 0 },
       hovertemplate: hover(s.name),
@@ -165,34 +219,7 @@ export const controlLineTraces = ({
   });
 };
 
-export const CONTROL_LIMITS: readonly ControlLimit[] = [
-  "mean",
-  "median",
-  "sd1",
-  "sd2",
-  "sd3",
-];
-
-export const CONTROL_LIMIT_LABELS: Record<ControlLimit, string> = {
-  mean: "Mean",
-  median: "Median",
-  sd1: "Mean ±1 SD",
-  sd2: "Mean ±2 SD",
-  sd3: "Mean ±3 SD",
-};
-
-const LIMIT_KEYS: Record<ControlLimit, readonly string[]> = {
-  mean: ["mean"],
-  median: ["median"],
-  sd1: ["lol", "uol"],
-  sd2: ["lwl", "uwl"],
-  sd3: ["lcl", "ucl"],
-};
-
 export const limitsOf = (
   def: { limits?: ControlLimit[] },
   fallback: readonly ControlLimit[] = [],
 ): ControlLimit[] => [...(def.limits ?? fallback)];
-
-export const limitKeysOf = (limits: readonly ControlLimit[]): Set<string> =>
-  new Set(limits.flatMap((limit) => LIMIT_KEYS[limit]));
