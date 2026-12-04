@@ -21,7 +21,7 @@ import {
   Select,
   SortableMultiselect,
 } from "@grit42/client-library/components";
-import { CONTROL_LIMIT_LABELS, CONTROL_LIMITS, limitsOf } from "../limits";
+import { CONTROL_LIMITS, limitLabel, limitsOf } from "../limits";
 import {
   OUTLIER_RULES,
   OUTLIER_RULE_LABELS,
@@ -51,7 +51,7 @@ const LimitsSettings = ({
         <SortableMultiselect
           label="Limits drawn"
           options={CONTROL_LIMITS.map((limit) => ({
-            label: CONTROL_LIMIT_LABELS[limit],
+            label: limitLabel(limit),
             value: limit,
           }))}
           value={limitsOf(plot, defaults)}

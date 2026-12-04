@@ -51,7 +51,6 @@ import {
   buildControlStats,
   controlLineSpecs,
   controlLineTraces,
-  limitKeysOf,
   limitsOf,
 } from "../limits";
 import {
@@ -181,7 +180,7 @@ const buildTraces = (
   const multiFacet = facets.length > 1;
   const rule = outlierRuleOf(def);
   const byGroup = outlierScopeOf(def) === "group";
-  const wanted = limitKeysOf(limitsOf(def));
+  const limits = limitsOf(def);
   const judged: { label: string; n: number }[] = [];
   let marked = 0;
 
@@ -215,7 +214,7 @@ const buildTraces = (
       });
     }
 
-    if (wanted.size > 0) {
+    if (limits.length > 0) {
       const xs = groups.flatMap((group) =>
         Object.entries(group.data).flatMap(([at, values]) =>
           values.map(() => Number(at)),
@@ -225,9 +224,7 @@ const buildTraces = (
       if (stats) {
         traces.push(
           ...(controlLineTraces({
-            specs: controlLineSpecs(stats, colorMap).filter((spec) =>
-              wanted.has(spec.key),
-            ),
+            specs: controlLineSpecs(stats, colorMap, limits),
             orientation: "h",
             // Padded, so a panel of one day still shows its lines.
             range: paddedRange({ min: stats.xMin, max: stats.xMax }, 0.5, 1),

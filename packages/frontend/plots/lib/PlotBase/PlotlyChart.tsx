@@ -19,9 +19,10 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import Plotly from "plotly.js-cartesian-dist-min";
-import type { PlotlyHTMLElement } from "plotly.js";
+import type { Data, PlotlyHTMLElement } from "plotly.js";
 import type { Figure, PlotParams } from "./types";
 import { fitTickLabels } from "./fitTickLabels";
+import { legendFollowers } from "./legendEntries";
 
 const figureOf = (graphDiv: HTMLElement): Figure => {
   const div = graphDiv as PlotlyHTMLElement & Partial<Figure>;
@@ -68,6 +69,18 @@ const PlotlyChart = ({
             .then(() =>
               mounted.current
                 ? fitTickLabels(graphDiv, Plotly.relayout)
+                : undefined,
+            )
+            .catch((error: unknown) => console.error(error));
+        });
+        graphDiv.on("plotly_restyle", ([update]) => {
+          if (!("visible" in update)) return;
+          const { indices, visible } = legendFollowers(graphDiv.data);
+          if (indices.length === 0) return;
+          queue.current = queue.current
+            .then(() =>
+              mounted.current
+                ? Plotly.restyle(graphDiv, { visible } as Data, indices)
                 : undefined,
             )
             .catch((error: unknown) => console.error(error));
