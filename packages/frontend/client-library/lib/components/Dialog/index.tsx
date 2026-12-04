@@ -16,7 +16,13 @@
  * @grit42/client-library. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import React, { createContext, useCallback, useEffect, useRef } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 import classnames from "../../utils/classnames";
 import Portal from "../Portal";
 import styles from "./dialog.module.scss";
@@ -116,13 +122,18 @@ const DialogContent = ({
   const overlayRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!previousFocus.current) {
       previousFocus.current = document.activeElement as HTMLElement;
     }
 
-    if (autoFocus) overlayRef.current?.focus();
+    // A field inside may have taken focus already (autoFocus); keep it.
+    const overlay = overlayRef.current;
+    if (autoFocus && !overlay?.contains(document.activeElement)) {
+      overlay?.focus();
+    }
   }, [overlayRef, previousFocus, autoFocus]);
 
   const closeDialog = useCallback(() => {
@@ -160,6 +171,9 @@ const DialogContent = ({
         />
         <div
           ref={ref}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : undefined}
           onKeyDown={handleKeyDown}
           className={classnames(
             styles.dialog,
@@ -194,7 +208,9 @@ const DialogContent = ({
           >
             <div className={styles.icon}>{icon}</div>
 
-            <h2 className={styles.title}>{title}</h2>
+            <h2 id={titleId} className={styles.title}>
+              {title}
+            </h2>
 
             {isCloseButtonShown && (
               <div

@@ -22,13 +22,21 @@ import styles from "./inputlabel.module.scss";
 const InputLabel = ({
   label,
   description,
+  htmlFor,
+  id,
 }: {
   label: string;
   description?: string;
+  /** The id of the field it names. */
+  htmlFor?: string;
+  /** For a control that names itself by this label. */
+  id?: string;
 }) => {
   return (
     <div className={classnames(styles.label)}>
-      <label htmlFor={label}>{label}</label>
+      <label id={id} htmlFor={htmlFor}>
+        {label}
+      </label>
       {description && <p>{description}</p>}
     </div>
   );
