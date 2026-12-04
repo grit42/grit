@@ -72,9 +72,12 @@ export const getPlotTitle = (
   }
 };
 
-/** Roughly square, capped at four columns so facets stay legible. */
+/** More columns and facets stop being legible. */
+export const MAX_FACET_COLUMNS = 4;
+
+/** Roughly square; the drawn figure may reshape it to its own size. */
 export const buildFacetGrid = (facets: number) => {
-  const columns = Math.min(Math.ceil(Math.sqrt(facets)), 4);
+  const columns = Math.min(Math.ceil(Math.sqrt(facets)), MAX_FACET_COLUMNS);
   return {
     pattern: "independent" as const,
     rows: Math.ceil(facets / columns),
@@ -172,6 +175,15 @@ export const axisTitleFor = (
 ): string | undefined =>
   title && axisType === "log" ? `${title} (log\u2081\u2080)` : title;
 
+/** Y titles go on the first column, x titles under the lowest panels. */
+export const titledPanel = (
+  along: "x" | "y",
+  index: number,
+  columns: number,
+  facets: number,
+): boolean =>
+  along === "x" ? index + columns >= facets : index % columns === 0;
+
 /** Axis titles, not paper annotations, which get clipped on wide plots. */
 export const withAxisTitles = (
   axes: Record<string, Partial<LayoutAxis>>,
@@ -191,11 +203,11 @@ export const withAxisTitles = (
   const titled: Record<string, Partial<LayoutAxis>> = {};
 
   for (const [key, axis] of Object.entries(axes)) {
-    const isX = key.startsWith("x");
+    const along = key.startsWith("x") ? "x" : "y";
     // `xaxis` and `xaxis1` are both the first axis; see ThemedPlot.
     const index = Number(key.replace(/^[xy]axis/, "") || "1") - 1;
-    const outer = isX ? index + columns >= facets : index % columns === 0;
-    const text = isX ? xTitle : yTitle;
+    const outer = titledPanel(along, index, columns, facets);
+    const text = along === "x" ? xTitle : yTitle;
 
     titled[key] = {
       ...axis,

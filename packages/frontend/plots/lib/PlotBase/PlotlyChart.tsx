@@ -22,9 +22,12 @@ import Plotly from "plotly.js-cartesian-dist-min";
 import type { Data, PlotlyHTMLElement } from "plotly.js";
 import type { Figure, PlotParams } from "./types";
 import { fitTickLabels } from "./fitTickLabels";
+import { fitFacetGrid, oneOfCollidingTitles } from "./facetGrid";
 import { legendFollowers } from "./legendEntries";
 import {
+  clearCorners,
   restoreTicks,
+  shortenLongLabels,
   thinCrowdedTicks,
   type HiddenLabels,
 } from "./crowdedTicks";
@@ -34,11 +37,19 @@ const figureOf = (graphDiv: HTMLElement): Figure => {
   return { data: div.data ?? [], layout: div.layout ?? {}, frames: null };
 };
 
-/** Lays the tick labels out again for the size the figure has now. */
-const fitTicks = async (graphDiv: HTMLElement): Promise<HiddenLabels[]> => {
+/** Lays the panels and labels out again for the size the figure has now. */
+const fitTicks = async (
+  graphDiv: HTMLElement,
+  facets = 0,
+): Promise<HiddenLabels[]> => {
   await restoreTicks(graphDiv, Plotly.relayout);
+  await fitFacetGrid(graphDiv, Plotly.relayout, facets);
+  const shortened = await shortenLongLabels(graphDiv, Plotly.relayout);
   await fitTickLabels(graphDiv, Plotly.relayout);
-  return thinCrowdedTicks(graphDiv, Plotly.relayout);
+  const hidden = await thinCrowdedTicks(graphDiv, Plotly.relayout);
+  await clearCorners(graphDiv, Plotly.relayout);
+  await oneOfCollidingTitles(graphDiv, Plotly.relayout, facets);
+  return [...shortened, ...hidden];
 };
 
 const PlotlyChart = ({
@@ -51,15 +62,28 @@ const PlotlyChart = ({
   onInitialized,
   onPurge,
   onTicksFitted,
+  facets,
 }: PlotParams) => {
   const ref = useRef<HTMLDivElement>(null);
   // Plotly.react is async; calls run in order so an older render cannot land last.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const mounted = useRef(false);
   const initialised = useRef(false);
-  const handlers = useRef({ onClick, onInitialized, onPurge, onTicksFitted });
+  const handlers = useRef({
+    onClick,
+    onInitialized,
+    onPurge,
+    onTicksFitted,
+    facets,
+  });
   useLayoutEffect(() => {
-    handlers.current = { onClick, onInitialized, onPurge, onTicksFitted };
+    handlers.current = {
+      onClick,
+      onInitialized,
+      onPurge,
+      onTicksFitted,
+      facets,
+    };
   });
 
   useEffect(() => {
@@ -69,7 +93,9 @@ const PlotlyChart = ({
       .then(async () => {
         if (!mounted.current) return;
         const graphDiv = await Plotly.react(div, data, layout, config);
-        handlers.current.onTicksFitted?.(await fitTicks(graphDiv));
+        handlers.current.onTicksFitted?.(
+          await fitTicks(graphDiv, handlers.current.facets),
+        );
         if (initialised.current || !mounted.current) return;
         initialised.current = true;
         graphDiv.on("plotly_click", (event) =>
@@ -81,7 +107,9 @@ const PlotlyChart = ({
           queue.current = queue.current
             .then(async () => {
               if (!mounted.current) return;
-              handlers.current.onTicksFitted?.(await fitTicks(graphDiv));
+              handlers.current.onTicksFitted?.(
+                await fitTicks(graphDiv, handlers.current.facets),
+              );
             })
             .catch((error: unknown) => console.error(error));
         });

@@ -231,10 +231,10 @@ const ThemedPlot = ({
           },
         ]
       : []),
-    ...hiddenLabels.map(({ axis, count }) => ({
+    ...hiddenLabels.map(({ axis, count, shortened }) => ({
       kind: "info" as const,
       count,
-      reason: `${axis} labels hidden: no room`,
+      reason: `${axis} labels ${shortened ? "shortened" : "hidden"}: no room`,
     })),
   ];
   const refusals = shownNotices.filter((n) => noticeLevel(n) === "cannot");

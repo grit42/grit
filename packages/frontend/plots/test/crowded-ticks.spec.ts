@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
+  coarserStep,
+  cornerReach,
+  keptLength,
   LOG_STEPS,
   logLabelsAt,
   namesCategories,
   neighboursOverlap,
   quadsOverlap,
+  shortened,
   type Point,
 } from "../lib/PlotBase/crowdedTicks";
 
@@ -130,5 +134,57 @@ describe("namesCategories", () => {
 
   test("Plotly's own ticks", () => {
     expect(namesCategories(linear, undefined, undefined)).toBe(false);
+  });
+});
+
+describe("cornerReach", () => {
+  // A y label centred on the panel's bottom edge at y = 100.
+  const zero = rect(-14, 93, 10, 14);
+
+  test("how far a y label reaches past the top of an x label it meets", () => {
+    const first = rect(-8, 103, 16, 14);
+    expect(cornerReach([first], [zero])).toBe(4);
+  });
+
+  test("nothing when they don't meet", () => {
+    const apart = rect(0, 103, 16, 14);
+    expect(cornerReach([apart], [zero])).toBe(0);
+  });
+});
+
+describe("coarserStep", () => {
+  test("1, 2, 5, 10, 20", () => {
+    expect([1, 2, 5, 10].map(coarserStep)).toEqual([2, 5, 10, 20]);
+  });
+
+  test("below one and between steps", () => {
+    expect(coarserStep(0.5)).toBe(1);
+    expect(coarserStep(3)).toBe(5);
+  });
+});
+
+describe("shortened", () => {
+  test("cut to the length, the last character an ellipsis", () => {
+    expect(shortened("VACUOLATION, CORTICAL", 12)).toBe("VACUOLATION\u2026");
+  });
+
+  test("drops a trailing space before the ellipsis", () => {
+    expect(shortened("HEPATOCELLULAR HYPERTROPHY", 16)).toBe(
+      "HEPATOCELLULAR\u2026",
+    );
+  });
+
+  test("leaves a label that fits", () => {
+    expect(shortened("LIVER", 5)).toBe("LIVER");
+  });
+});
+
+describe("keptLength", () => {
+  test("the share of the characters that fits the limit", () => {
+    expect(keptLength(48, 320, 160)).toBe(24);
+  });
+
+  test("at least two, so a label keeps a letter", () => {
+    expect(keptLength(10, 1000, 10)).toBe(2);
   });
 });
