@@ -20,6 +20,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -137,6 +138,19 @@ const Select = <T,>({
   const [toggled, setToggled] = useState(false);
   const [focused, setFocused] = useState(-1);
   const [isInsideDialog, setInsideDialog] = useState(false);
+
+  // A combobox named by its label, owning a listbox of options.
+  const labelId = useId();
+  const listboxId = useId();
+  const optionId = (index: number) => `${listboxId}-${index}`;
+  const comboboxProps = {
+    role: "combobox",
+    "aria-expanded": toggled,
+    "aria-controls": toggled ? listboxId : undefined,
+    "aria-labelledby": label ? labelId : undefined,
+    "aria-activedescendant":
+      toggled && focused >= 0 ? optionId(focused) : undefined,
+  };
 
   const getOptionFromValue = useCallback(
     (value?: T | T[]) => {
@@ -437,7 +451,11 @@ const Select = <T,>({
         <div ref={containerRef}>
           {
             label && (
-              <InputLabel description={description} label={label} />
+              <InputLabel
+                description={description}
+                label={label}
+                id={labelId}
+              />
             ) /** Using this label instead of on Input, to allow closing the dropdown, when clicking on the label */
           }
 
@@ -451,6 +469,8 @@ const Select = <T,>({
           >
             <Input
               type="text"
+              {...comboboxProps}
+              aria-autocomplete="list"
               ref={searchRef}
               className={classnames(styles.searchInput, inputClassName)}
               description={description}
@@ -481,9 +501,13 @@ const Select = <T,>({
         </div>
       ) : (
         <div ref={containerRef}>
-          {label && <InputLabel description={description} label={label} />}
+          {label && (
+            <InputLabel description={description} label={label} id={labelId} />
+          )}
 
           <div
+            {...comboboxProps}
+            aria-disabled={disabled || undefined}
             className={classnames(styles.fieldContainer, selectClassName, {
               [styles.multiple as string]: multiple === true,
               [styles.disabled as string]: disabled === true,
@@ -600,11 +624,20 @@ const Select = <T,>({
             </div>
           )}
 
-          <div ref={optionsListRef}>
+          <div
+            ref={optionsListRef}
+            role="listbox"
+            id={listboxId}
+            aria-labelledby={label ? labelId : undefined}
+            aria-multiselectable={multiple || undefined}
+          >
             {filteredOptions.map((option, idx) => {
               return (
                 <div
                   key={option.value as string}
+                  role="option"
+                  id={optionId(idx)}
+                  aria-selected={isSelected(option.value) === true}
                   className={classnames(styles.option, {
                     [styles.selected as string]:
                       isSelected(option.value) === true,

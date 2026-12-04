@@ -17,7 +17,7 @@
  */
 
 import InputLabel from "../InputLabel";
-import React, { forwardRef, useMemo } from "react";
+import React, { forwardRef, useId, useMemo } from "react";
 import classNames from "../../utils/classnames";
 import Tooltip from "../Tooltip";
 import styles from "./input.module.scss";
@@ -92,12 +92,17 @@ const Input = forwardRef<
     },
     ref,
   ) => {
+    // The label names the field by its id.
+    const generatedId = useId();
+    const id = inputProps.id ?? generatedId;
+
     const input = useMemo(() => {
       if (!type) return null;
       if (type === "checkbox") {
         return (
           <Checkbox
             {...(inputProps as Omit<CheckboxProps, "value">)}
+            id={id}
             ref={ref as React.Ref<HTMLInputElement>}
             name={label ?? inputProps.name}
             checked={value === true}
@@ -109,6 +114,7 @@ const Input = forwardRef<
         return (
           <textarea
             {...(inputProps as TextAreaProps)}
+            id={id}
             ref={ref as React.Ref<HTMLTextAreaElement>}
             name={label ?? inputProps.name}
             placeholder={inputProps.placeholder}
@@ -121,6 +127,7 @@ const Input = forwardRef<
         return (
           <UrlInput
             {...(inputProps as InputProps)}
+            id={id}
             ref={ref as React.Ref<HTMLInputElement>}
             type={type as "localurl" | "url"}
             name={label ?? inputProps.name}
@@ -139,6 +146,7 @@ const Input = forwardRef<
         return (
           <NumericInput
             {...(inputProps as InputProps)}
+            id={id}
             ref={ref as React.Ref<HTMLInputElement>}
             name={label ?? inputProps.name}
             type={type as "number" | "integer" | "decimal" | "float"}
@@ -157,6 +165,7 @@ const Input = forwardRef<
         return (
           <DateInput
             {...(inputProps as InputProps)}
+            id={id}
             ref={ref as React.Ref<HTMLInputElement>}
             type={type as "date" | "datetime" | "datetime-local"}
             value={value as string}
@@ -167,6 +176,7 @@ const Input = forwardRef<
       return (
         <input
           {...(inputProps as InputProps)}
+          id={id}
           ref={ref as React.Ref<HTMLInputElement>}
           type={type}
           name={label ?? inputProps.name}
@@ -174,7 +184,7 @@ const Input = forwardRef<
           value={(value ?? "") as string | number | undefined}
         />
       );
-    }, [type, value, inputProps, ref, label]);
+    }, [type, value, inputProps, ref, label, id]);
 
     const inputField = (
       <>{tooltip ? <Tooltip content={tooltip}>{input}</Tooltip> : input}</>
@@ -182,7 +192,9 @@ const Input = forwardRef<
 
     return (
       <div className={classNames(styles.input, wrapperClassName)}>
-        {label && <InputLabel description={description} label={label} />}
+        {label && (
+          <InputLabel description={description} label={label} htmlFor={id} />
+        )}
 
         <div className={classNames(styles.inputField, fieldClassName)}>
           {inputField}
