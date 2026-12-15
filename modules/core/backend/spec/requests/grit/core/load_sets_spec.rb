@@ -221,6 +221,41 @@ RSpec.describe "Load Sets API", type: :request do
     end
   end
 
+  describe "unexpected errors on create" do
+    let(:create_params) do
+      {
+        name: "boom",
+        entity: "Grit::TestEntity",
+        origin_id: origin.id,
+        load_set_blocks: { "0" => { name: "b", separator: ",",
+          data: Rack::Test::UploadedFile.new(
+            File.join(FILE_FIXTURE_PATH, "test_entity.csv"), "text/csv") } }
+      }
+    end
+
+    it "returns a JSON error naming the exception and request id, and rolls back" do
+      allow(Grit::Core::EntityLoader).to receive(:create_blocks).and_raise(ActiveRecord::NotNullViolation, "null value in column")
+
+      expect {
+        post "/api/grit/core/load_sets", params: create_params
+      }.not_to change(Grit::Core::LoadSet, :count)
+
+      expect(response).to have_http_status(:internal_server_error)
+      body = JSON.parse(response.body)
+      expect(body["success"]).to be(false)
+      expect(body["errors"]).to include("ActiveRecord::NotNullViolation", "null value in column", "Request ID:")
+    end
+
+    it "returns a JSON error when an after_commit callback fails" do
+      allow_any_instance_of(ActiveStorage::Attached::Changes::CreateOne).to receive(:upload).and_raise(Errno::EACCES, "storage")
+
+      post "/api/grit/core/load_sets", params: create_params
+
+      expect(response).to have_http_status(:internal_server_error)
+      expect(JSON.parse(response.body)["errors"]).to include("Errno::EACCES")
+    end
+  end
+
   describe "permission checks on an existing load set" do
     let(:manager) { create(:grit_core_user, :with_manage_role) }
 

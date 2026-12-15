@@ -68,8 +68,19 @@ export async function request<TData, TError>(
     if (axios.isAxiosError(err)) {
       const error = err as AxiosError<TError>;
 
-      if (error && error.response?.data) {
-        return error.response.data;
+      const data = error?.response?.data;
+      if (data && typeof data === "object") {
+        return data;
+      }
+
+      // Non-JSON error bodies (e.g. the default Rails 500 page or a reverse
+      // proxy error page) would otherwise surface as an empty error.
+      if (error.response) {
+        const { status, statusText } = error.response;
+        return {
+          success: false,
+          errors: `Server error ${status}${statusText ? ` (${statusText})` : ""} on ${options.method ?? "GET"} ${url}. Check the server logs for details.`,
+        } as TError;
       }
 
       throw new Error(error.message);

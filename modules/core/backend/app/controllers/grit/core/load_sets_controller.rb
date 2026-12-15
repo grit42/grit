@@ -30,30 +30,25 @@ module Grit::Core
     before_action :check_write, only: %i[ create update destroy initialize_blocks cancel ]
 
     def create
+      record = nil
+      # after_commit callbacks (e.g. Active Storage uploading the data file)
+      # run when this block exits, so their errors are rescued below too.
       ActiveRecord::Base.transaction do
-        begin
-          record = Grit::Core::EntityLoader.create_load_set(params)
-          render json: { success: true, data: record }, status: :created, location: record
-          return
-        rescue EntityLoader::MaxFileSizeExceededError => e
-          logger.error e.to_s
-          logger.error e.backtrace.join("\n")
-          render json: { success: false, errors: { data: [ e.to_s ] } }, status: :unprocessable_entity
-        rescue EntityLoader::ParseException => e
-          logger.error e.to_s
-          logger.error e.backtrace.join("\n")
-          render json: { success: false, errors: { data: [ e.to_s ] } }, status: :unprocessable_entity
-        rescue ActiveRecord::RecordInvalid => e
-          logger.error e.to_s
-          logger.error e.backtrace.join("\n")
-          render json: { success: false, errors: e.record.errors }, status: :unprocessable_entity
-        rescue ActiveRecord::RecordNotSaved => e
-          logger.error e.to_s
-          logger.error e.backtrace.join("\n")
-          render json: { success: false, errors: e.to_s }, status: :unprocessable_entity
-        end
-        raise ActiveRecord::Rollback
+        record = Grit::Core::EntityLoader.create_load_set(params)
       end
+      render json: { success: true, data: record }, status: :created, location: record
+    rescue EntityLoader::MaxFileSizeExceededError, EntityLoader::ParseException => e
+      log_exception(e)
+      render json: { success: false, errors: { data: [ e.to_s ] } }, status: :unprocessable_entity
+    rescue ActiveRecord::RecordInvalid => e
+      log_exception(e)
+      render json: { success: false, errors: e.record.errors }, status: :unprocessable_entity
+    rescue ActiveRecord::RecordNotSaved => e
+      log_exception(e)
+      render json: { success: false, errors: e.to_s }, status: :unprocessable_entity
+    rescue StandardError => e
+      log_exception(e)
+      render json: { success: false, errors: internal_error_message(e) }, status: :internal_server_error
     end
 
     def show
@@ -113,6 +108,15 @@ module Grit::Core
     end
 
     private
+      def log_exception(e)
+        logger.error "#{e.class}: #{e.message}"
+        logger.error e.backtrace&.join("\n")
+      end
+
+      def internal_error_message(e)
+        "Failed to create load set (#{e.class}: #{e.message}). Request ID: #{request.request_id}"
+      end
+
       def permitted_params
         [ :name, :origin_id, load_set_blocks: [ :name, :separator, mappings: {} ] ]
       end
