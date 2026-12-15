@@ -3,12 +3,21 @@ import { DATASETS } from "../../src/datasets";
 import type { Figure } from "../../playwright/gallery/stories";
 import { expect, test } from "./fixtures";
 
-const SIZES = [
-  { size: "wide", width: 960, height: 540 },
-  { size: "narrow", width: 480, height: 360 },
+const FRAMES = [
+  { frame: "wide", story: "plots/Figure", width: 960, height: 540 },
+  { frame: "narrow", story: "plots/Figure", width: 480, height: 360 },
+  {
+    frame: "with settings",
+    story: "plots/FigureWithSettings",
+    width: 1200,
+    height: 680,
+  },
 ];
 
-/** Known collisions, to fix in their own PR; the mark goes with the fix. */
+/** A plot area narrower or shorter than this can't show its data. */
+const MIN_AREA = 60;
+
+/** Known defects, to fix in their own PR; the mark goes with the fix. */
 const KNOWN: Record<string, string> = {};
 
 interface Point {
@@ -16,30 +25,81 @@ interface Point {
   y: number;
 }
 
-interface Text {
-  label: string;
-  /** "x" or "y" for a tick label. */
-  axis?: string;
-  /** The rotated rectangle on screen. */
-  corners: Point[];
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
-/** Every visible plot text. */
-const measure = (): Text[] =>
-  [...document.querySelectorAll<SVGTextElement>(".main-svg text")]
-    .filter((text) => text.textContent?.trim())
+interface Measured {
+  texts: {
+    label: string;
+    /** The glyph band, rotated, on screen. */
+    corners: Point[];
+    /** What may cut it: its SVG, and containers that clip. */
+    within: Box[];
+  }[];
+  areas: Box[];
+  legends: { box: Box; scrolls: boolean }[];
+}
+
+/** The figure's text, plot areas and legends, as drawn. */
+const measure = (): Measured => {
+  const frame = document.querySelector("[data-testid=figure]")!;
+  const boxOf = (el: Element): Box => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    return { left, top, right, bottom };
+  };
+
+  const texts = [...frame.querySelectorAll<SVGTextElement>("svg text")]
+    .filter((text) => {
+      const style = getComputedStyle(text);
+      return (
+        text.textContent?.trim() &&
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        Number(style.opacity) > 0
+      );
+    })
     .flatMap((text) => {
       const box = text.getBBox();
       const matrix = text.getScreenCTM();
       if (!matrix || box.width === 0) return [];
-      const group = text.parentElement?.getAttribute("class") ?? "";
+      // A scrolling legend clips the entries out of view; they aren't drawn.
+      const view = text.closest(".legend")?.querySelector(".bg");
+      if (view) {
+        const shown = boxOf(view);
+        const { top, bottom } = text.getBoundingClientRect();
+        if (top < shown.top || bottom > shown.bottom) return [];
+      }
       // The box spans the font's line gap; the glyphs fill the middle.
       const top = box.y + box.height * 0.1;
       const bottom = box.y + box.height * 0.9;
+      const within: Box[] = [];
+      const svg = text.ownerSVGElement;
+      if (svg) within.push(boxOf(svg));
+      const drawn = text.getBoundingClientRect();
+      for (let el = svg?.parentElement; el && el !== frame.parentElement; ) {
+        const { overflowX, overflowY } = getComputedStyle(el);
+        // Scrolled out of view, not cut off: the reader scrolls to it.
+        const scrolls =
+          el.scrollHeight > el.clientHeight + 1 ||
+          el.scrollWidth > el.clientWidth + 1;
+        const box = boxOf(el);
+        if (
+          scrolls &&
+          /auto|scroll/.test(overflowX + overflowY) &&
+          (drawn.top < box.top || drawn.bottom > box.bottom)
+        )
+          return [];
+        if (overflowX !== "visible" || overflowY !== "visible")
+          within.push(box);
+        el = el.parentElement;
+      }
       return [
         {
           label: text.textContent!.trim(),
-          axis: /^([xy])\d*tick$/.exec(group)?.[1],
           corners: [
             [box.x, top],
             [box.x + box.width, top],
@@ -49,12 +109,24 @@ const measure = (): Text[] =>
             const point = new DOMPoint(x, y).matrixTransform(matrix);
             return { x: point.x, y: point.y };
           }),
+          within,
         },
       ];
     });
 
+  const areas = [...frame.querySelectorAll(".nsewdrag")].map(boxOf);
+  const legends = [...frame.querySelectorAll(".legend")].map((legend) => {
+    const bar = legend.querySelector(".scrollbar");
+    return {
+      box: boxOf(legend.querySelector(".bg") ?? legend),
+      scrolls: !!bar && bar.getBoundingClientRect().height > 0,
+    };
+  });
+  return { texts, areas, legends };
+};
+
 /** What is wrong with the figure's layout, in words. */
-const problems = (texts: Text[]) => {
+const problems = ([{ texts, areas, legends }, minArea]: [Measured, number]) => {
   // As the plots library: bands overlapping under a px still read as apart.
   const SLACK = 1;
   const frame = document.querySelector("[data-testid=figure]")!;
@@ -78,44 +150,68 @@ const problems = (texts: Text[]) => {
         return depth <= SLACK;
       }),
     );
+  const boxesMeet = (a: Box, b: Box) =>
+    a.left < b.right - SLACK &&
+    b.left < a.right - SLACK &&
+    a.top < b.bottom - SLACK &&
+    b.top < a.bottom - SLACK;
+  const inside = ({ x, y }: Point, box: Box) =>
+    x >= box.left - SLACK &&
+    x <= box.right + SLACK &&
+    y >= box.top - SLACK &&
+    y <= box.bottom + SLACK;
 
-  for (const axis of ["x", "y"]) {
-    const labels = texts.filter((text) => text.axis === axis);
-    labels.forEach((a, i) =>
-      labels.slice(i + 1).forEach((b) => {
-        if (overlap(a.corners, b.corners))
-          found.push(`${axis} labels "${a.label}" and "${b.label}" overlap`);
-      }),
-    );
+  texts.forEach((a, i) =>
+    texts.slice(i + 1).forEach((b) => {
+      if (overlap(a.corners, b.corners))
+        found.push(`"${a.label}" and "${b.label}" overlap`);
+    }),
+  );
+  for (const { label, corners, within } of texts) {
+    if (corners.some((p) => !inside(p, bounds)))
+      found.push(`"${label}" reaches outside the figure`);
+    else if (within.some((box) => corners.some((p) => !inside(p, box))))
+      found.push(`"${label}" is cut off`);
+  }
+  for (const box of areas) {
+    const width = Math.round(box.right - box.left);
+    const height = Math.round(box.bottom - box.top);
+    if (width < minArea || height < minArea)
+      found.push(`a plot area is only ${width}×${height} px`);
+  }
+  for (const { box, scrolls } of legends) {
+    if (scrolls) found.push("the legend scrolls");
+    if (areas.some((area) => boxesMeet(area, box)))
+      found.push("the legend covers a plot area");
   }
 
-  for (const { label, corners } of texts) {
-    const outside = corners.some(
-      ({ x, y }) =>
-        x < bounds.left - SLACK ||
-        x > bounds.right + SLACK ||
-        y < bounds.top - SLACK ||
-        y > bounds.bottom + SLACK,
-    );
-    if (outside) found.push(`"${label}" reaches outside the figure`);
+  // The frame, and any box that scrolls between it and its plots.
+  const boxes = new Set([frame]);
+  for (const plot of frame.querySelectorAll(".js-plotly-plot"))
+    for (let el = plot.parentElement; el && el !== frame; ) {
+      const { overflowX, overflowY } = getComputedStyle(el);
+      if (/auto|scroll/.test(overflowX + overflowY)) boxes.add(el);
+      el = el.parentElement;
+    }
+  for (const box of boxes) {
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = box;
+    if (scrollWidth > clientWidth + 1)
+      found.push(`content is ${scrollWidth}px wide in ${clientWidth}px`);
+    if (scrollHeight > clientHeight + 1)
+      found.push(`content is ${scrollHeight}px tall in ${clientHeight}px`);
   }
-
-  if (frame.scrollWidth > frame.clientWidth + 1)
-    found.push(`content is ${frame.scrollWidth}px wide, the figure is not`);
-  if (frame.scrollHeight > frame.clientHeight + 1)
-    found.push(`content is ${frame.scrollHeight}px tall, the figure is not`);
-  return found;
+  return [...new Set(found)];
 };
 
-/** Measures until the text stops moving: Plotly relays out after drawing. */
+/** Measures until nothing moves: Plotly relays out after drawing. */
 const settled = async (page: Page) => {
   let last = "";
-  let texts: Text[] = [];
+  let measured: Measured | undefined;
   await expect
     .poll(
       async () => {
-        texts = await page.evaluate(measure);
-        const now = JSON.stringify(texts);
+        measured = await page.evaluate(measure);
+        const now = JSON.stringify(measured);
         const same = now === last;
         last = now;
         return same;
@@ -123,22 +219,22 @@ const settled = async (page: Page) => {
       { intervals: [100] },
     )
     .toBe(true);
-  return texts;
+  return measured!;
 };
 
 for (const { id } of DATASETS) {
-  for (const { size, width, height } of SIZES) {
-    test(`${id} ${size}`, async ({ mount, page, theme }) => {
+  for (const { frame, story: name, width, height } of FRAMES) {
+    test(`${id} ${frame}`, async ({ mount, page, theme }) => {
       if (KNOWN[id]) test.fail(KNOWN[id]);
-      const story = await mount<typeof Figure>("plots/Figure", {
+      const story = await mount<typeof Figure>(name, {
         dataset: id,
         theme,
         width,
         height,
       });
       await expect(story.locator(".main-svg").first()).toBeVisible();
-      const texts = await settled(page);
-      expect(await page.evaluate(problems, texts)).toEqual([]);
+      const input: [Measured, number] = [await settled(page), MIN_AREA];
+      expect(await page.evaluate(problems, input)).toEqual([]);
     });
   }
 }
